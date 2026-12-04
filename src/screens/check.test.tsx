@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/preact';
 import type { AreaId, FoodId } from '../data/types';
 import { sample } from '../logic/test-data';
@@ -127,5 +127,15 @@ describe('Check a price screen', () => {
     type('1', '1');
     const all = document.body.textContent!.toLowerCase();
     for (const banned of ['cheapest', 'best price', 'market price today']) expect(all).not.toContain(banned);
+  });
+
+  it('shows recent foods as quick picks (not the current food)', () => {
+    const onFood = vi.fn();
+    render(<CheckScreen data={sample} region="S" today={DEC_4_2026} initialFood="eggs" recent={['eggs', 'milk', 'bread']} onFood={onFood} />);
+    const group = screen.getByRole('group', { name: 'Recent foods' });
+    expect([...group.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Milk, whole', 'Bread, white']);
+    fireEvent.click(screen.getByRole('button', { name: 'Milk, whole' }));
+    expect(onFood).toHaveBeenCalledWith('milk');
+    expect((screen.getByLabelText('Food') as HTMLSelectElement).value).toBe('milk');
   });
 });

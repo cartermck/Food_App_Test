@@ -8,8 +8,19 @@ vi.mock('./screens/price-chart', () => ({ PriceChart: () => <div data-testid="ch
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  localStorage.clear();
   location.hash = '';
 });
+
+const DEC_4_2026 = new Date(2026, 11, 4);
+const answerText = () => screen.getByRole('status').textContent!;
+async function checkEggs() {
+  await screen.findByRole('heading', { name: 'Is this a good price?' });
+  fireEvent.change(screen.getByLabelText('Food'), { target: { value: 'eggs' } });
+  fireEvent.input(screen.getByLabelText('Shelf price'), { target: { value: '5.49' } });
+  fireEvent.input(screen.getByLabelText('Amount'), { target: { value: '18' } });
+}
 
 const ok = () => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(sample), { status: 200 })));
 
@@ -55,5 +66,64 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'See the price chart for this food' }));
     expect(await screen.findByRole('heading', { name: 'Price history' })).toBeTruthy();
     expect((screen.getByLabelText('Food') as HTMLSelectElement).value).toBe('milk');
+  });
+
+  it('AC9: the region survives closing and reopening the site, and Georgia sets the South', async () => {
+    ok();
+    const first = render(<App today={DEC_4_2026} />);
+    await screen.findByRole('heading', { name: 'Is this a good price?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Region: U.S. average · Change' }));
+    await screen.findByRole('heading', { name: 'Your region' });
+    fireEvent.change(screen.getByLabelText('Or pick your state'), { target: { value: 'GA' } });
+    first.unmount();
+    location.hash = '';
+    render(<App today={DEC_4_2026} />);
+    await checkEggs();
+    expect(screen.getByRole('button', { name: 'Region: South · Change' })).toBeTruthy();
+    expect(answerText()).toContain('the South average ($2.37/dozen)');
+  });
+
+  it('AC3: with the region set to West, eggs use the U.S. average with the note', async () => {
+    ok();
+    localStorage.setItem('spc.region', JSON.stringify('W'));
+    render(<App today={DEC_4_2026} />);
+    await checkEggs();
+    expect(answerText()).toContain("The West isn't published for this food, so this uses the U.S. average.");
+  });
+
+  it('remembers recent foods and opens on the last one', async () => {
+    ok();
+    const first = render(<App today={DEC_4_2026} />);
+    await screen.findByRole('heading', { name: 'Is this a good price?' });
+    fireEvent.change(screen.getByLabelText('Food'), { target: { value: 'milk' } });
+    first.unmount();
+    render(<App today={DEC_4_2026} />);
+    await screen.findByRole('heading', { name: 'Is this a good price?' });
+    expect((screen.getByLabelText('Food') as HTMLSelectElement).value).toBe('milk');
+  });
+
+  it('section 7 item 3: with storage blocked, the site still answers', async () => {
+    ok();
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    render(<App today={DEC_4_2026} />);
+    await checkEggs();
+    expect(answerText()).toContain('$5.49 for 18 eggs = $3.66 per dozen');
+    fireEvent.click(screen.getByRole('button', { name: 'Region: U.S. average · Change' }));
+    await screen.findByRole('heading', { name: 'Your region' });
+    fireEvent.click(screen.getByRole('radio', { name: /South/ }));
+    expect(screen.getByRole('radio', { name: /South/ }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('AC11: after a check, only the region and recent foods are on the phone', async () => {
+    ok();
+    render(<App today={DEC_4_2026} />);
+    await checkEggs();
+    expect(Object.keys(localStorage).sort()).toEqual(['spc.recent']);
+    expect(Object.values(localStorage).join(' ')).not.toContain('5.49');
   });
 });

@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'preact/hooks';
 import { loadPrices } from './data/load';
 import { DATA_FILE, IS_SAMPLE } from './data/source';
-import type { FoodId, PricesFile } from './data/types';
+import type { AreaId, FoodId, PricesFile } from './data/types';
 import { ChartScreen } from './screens/chart';
 import { CheckScreen } from './screens/check';
+import { RegionScreen } from './screens/region';
+import { addRecent, loadRecent, loadRegion, saveRegion } from './state/memory';
 
 type State = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; data: PricesFile };
-type View = 'check' | 'chart';
-const VIEWS: View[] = ['check', 'chart'];
+type View = 'check' | 'chart' | 'region';
+const VIEWS: View[] = ['check', 'chart', 'region'];
 
 function viewFromHash(): View {
   const v = location.hash.slice(1);
@@ -17,7 +19,15 @@ function viewFromHash(): View {
 export function App({ today = new Date() }: { today?: Date }) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [view, setView] = useState<View>(viewFromHash);
-  const [chartFood, setChartFood] = useState<FoodId>('eggs');
+  // Until a region is picked, answers use the U.S. average.
+  const [region, setRegionState] = useState<AreaId>(() => loadRegion() ?? 'US');
+  const [recent, setRecent] = useState<FoodId[]>(loadRecent);
+  const [chartFood, setChartFood] = useState<FoodId>(() => recent[0] ?? 'eggs');
+
+  const setRegion = (r: AreaId) => {
+    saveRegion(r);
+    setRegionState(r);
+  };
 
   useEffect(() => {
     loadPrices(import.meta.env.BASE_URL + DATA_FILE)
@@ -56,8 +66,12 @@ export function App({ today = new Date() }: { today?: Date }) {
           {state.kind === 'ready' && view === 'check' && (
             <CheckScreen
               data={state.data}
-              region="US"
+              region={region}
               today={today}
+              initialFood={recent[0]}
+              recent={recent}
+              onFood={(id) => setRecent(addRecent(id))}
+              onChangeRegion={() => go('region')}
               onSeeChart={(id) => {
                 setChartFood(id);
                 go('chart');
@@ -65,8 +79,9 @@ export function App({ today = new Date() }: { today?: Date }) {
             />
           )}
           {state.kind === 'ready' && view === 'chart' && (
-            <ChartScreen data={state.data} region="US" today={today} food={chartFood} onFood={setChartFood} />
+            <ChartScreen data={state.data} region={region} today={today} food={chartFood} onFood={setChartFood} />
           )}
+          {state.kind === 'ready' && view === 'region' && <RegionScreen data={state.data} region={region} onRegion={setRegion} />}
         </main>
         <footer class="credit">Prices: U.S. Bureau of Labor Statistics average prices.</footer>
       </div>
@@ -83,6 +98,13 @@ export function App({ today = new Date() }: { today?: Date }) {
             <path d="M3 19h18M4 15l5-5 4 3 7-8" />
           </svg>
           Chart
+        </a>
+        <a href="#region" aria-current={view === 'region' ? 'page' : undefined}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" />
+            <circle cx="12" cy="9.5" r="2.5" />
+          </svg>
+          Region
         </a>
       </nav>
     </>
