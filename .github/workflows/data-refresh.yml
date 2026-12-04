@@ -8,7 +8,7 @@ name: data-refresh
 # Publishing (carter approved automatic data-only publishing, 2026-12-04):
 # when all checks pass and numbers changed, a scheduled or by-hand run on main
 # commits ONLY public/data/prices.json and pushes it to main with a deploy key
-# (secret DATA_DEPLOY_KEY, kept in the main-only `data-publish` environment)
+# (secret DATA_DEPLOY_KEY, kept in the main-only `data publish` environment)
 # that is on the `protect main` ruleset's bypass list.
 # It refuses if any other file changed. Changes to the robot itself still go
 # through a pull request. Very first load (no published file yet): it pushes to
@@ -175,7 +175,7 @@ jobs:
     timeout-minutes: 5
     # The deploy key lives only in this environment, which only the main branch can
     # use. Pull request runs (even from this repo's own branches) can never read it.
-    environment: data-publish
+    environment: "data publish"
     permissions:
       contents: read
     steps:
@@ -195,7 +195,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           if [ -z "$DATA_DEPLOY_KEY" ]; then
-            echo "::error::The secret DATA_DEPLOY_KEY is not set in the data-publish environment, so the robot can't publish. Nothing was pushed."
+            echo "::error::The secret DATA_DEPLOY_KEY is not set in the 'data publish' environment, so the robot can't publish. Nothing was pushed."
             exit 1
           fi
           git add -A
