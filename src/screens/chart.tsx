@@ -4,7 +4,7 @@ import { REGION_NAMES } from '../logic/answer';
 import { formatChange, missingMonths, RANGES, rangeWindow, toLineData, type Range } from '../logic/chart';
 import { money } from '../logic/format';
 import { changes, yearRange, type Change } from '../logic/history';
-import { monthIndex, monthName } from '../logic/months';
+import { monthIndex, monthName, monthOfIndex } from '../logic/months';
 import { pickReference } from '../logic/reference';
 import { PriceChart, type ChartLine } from './price-chart';
 
@@ -76,6 +76,20 @@ export function ChartScreen({ data, region, today, food: foodId, onFood }: Props
     return `${monthName(i)}: ${parts.join(' · ')}`;
   })();
 
+  /** Arrow keys move through months, like touching the chart (accessibility). */
+  const onKey = (e: KeyboardEvent) => {
+    if (!win) return;
+    const cur = hover ? monthIndex(hover.slice(0, 7)) : null;
+    let next: number | null = null;
+    if (e.key === 'ArrowLeft') next = cur === null ? win.end : Math.max(win.start, cur - 1);
+    else if (e.key === 'ArrowRight') next = cur === null ? win.end : Math.min(win.end, cur + 1);
+    else if (e.key === 'Home') next = win.start;
+    else if (e.key === 'End') next = win.end;
+    if (next === null) return;
+    e.preventDefault();
+    setHover(`${monthOfIndex(next)}-01`);
+  };
+
   const description = win
     ? `${food.name} price per ${food.unit}, ${monthName(win.start)} to ${monthName(win.end)}, for ${areas.map((a) => REGION_NAMES[a]).join(', ')}. Gaps mark months not published.`
     : `${food.name}: no prices published.`;
@@ -145,13 +159,21 @@ export function ChartScreen({ data, region, today, food: foodId, onFood }: Props
           </button>
         ))}
       </div>
-      <PriceChart lines={lines} description={description} onHover={setHover} />
+      <div
+        class="fig-keys"
+        role="group"
+        tabIndex={0}
+        aria-label="Price chart. Use the left and right arrow keys to read months."
+        onKeyDown={onKey}
+      >
+        <PriceChart lines={lines} description={description} onHover={setHover} cursor={hover} />
+      </div>
       {gapText && (
         <p class="gaps" data-testid="gaps">
           {gapText}
         </p>
       )}
-      <div class="readout" data-testid="readout">
+      <div class="readout" data-testid="readout" aria-live="polite">
         {readout}
       </div>
       <p class="chart-credit">
@@ -159,6 +181,9 @@ export function ChartScreen({ data, region, today, food: foodId, onFood }: Props
         <a href="https://www.tradingview.com/" target="_blank" rel="noopener">
           TradingView Lightweight Charts
         </a>
+        <br />
+        {/* Attribution notice required by the chart library's licence (its NOTICE file, v5.3.0). */}
+        <span class="notice">TradingView Lightweight Charts™ Copyright (с) 2025 TradingView, Inc. https://www.tradingview.com/</span>
       </p>
 
       <h2>Compare areas</h2>

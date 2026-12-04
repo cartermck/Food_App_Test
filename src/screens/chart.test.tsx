@@ -149,4 +149,28 @@ describe('Chart screen', () => {
     const link = screen.getByRole('link', { name: /TradingView/ }) as HTMLAnchorElement;
     expect(link.href).toBe('https://www.tradingview.com/');
   });
+
+  it('shows the chart library licence notice on the page', () => {
+    setup('eggs', 'S');
+    expect(screen.getByText(/TradingView Lightweight Charts\u2122/)).toBeTruthy();
+    expect(screen.getByText(/Copyright \(с\) 2025 TradingView, Inc\./)).toBeTruthy();
+  });
+
+  it('can be read with the keyboard: arrow keys step through months', () => {
+    setup('eggs', 'US');
+    const chart = screen.getByRole('group', { name: /Use the left and right arrow keys/ });
+    expect(chart.getAttribute('tabindex')).toBe('0');
+    fireEvent.keyDown(chart, { key: 'ArrowLeft' });
+    expect(screen.getByTestId('readout').textContent).toBe('October 2026: U.S. $2.32');
+    fireEvent.keyDown(chart, { key: 'ArrowLeft' });
+    expect(screen.getByTestId('readout').textContent).toMatch(/^September 2026: U.S. \$/);
+    fireEvent.keyDown(chart, { key: 'ArrowRight' });
+    fireEvent.keyDown(chart, { key: 'ArrowRight' });
+    expect(screen.getByTestId('readout').textContent).toBe('October 2026: U.S. $2.32');
+    fireEvent.keyDown(chart, { key: 'Home' });
+    expect(screen.getByTestId('readout').textContent).toMatch(/^November 2021: /);
+    fireEvent.keyDown(chart, { key: 'End' });
+    expect(screen.getByTestId('readout').textContent).toBe('October 2026: U.S. $2.32');
+    expect(screen.getByTestId('readout').getAttribute('aria-live')).toBe('polite');
+  });
 });

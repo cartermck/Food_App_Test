@@ -25,7 +25,7 @@ async function check(page: Page, food: string, price: string, amount: string) {
   await page.getByLabel('Amount').fill(amount);
 }
 
-const answer = (page: Page) => page.getByRole('status');
+const answer = (page: Page) => page.getByTestId('answer');
 
 test('AC2: $5.49 for 18 eggs = $3.66 per dozen', async ({ page }) => {
   await check(page, 'Eggs, grade A large', '5.49', '18');

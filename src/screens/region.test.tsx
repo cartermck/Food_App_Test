@@ -47,4 +47,13 @@ describe('Region screen', () => {
     render(<RegionScreen data={sample} region="US" onRegion={() => {}} />);
     expect(screen.getByText('Your region and recent foods are saved on this phone only. Prices you type are never saved.')).toBeTruthy();
   });
+
+  it('says the region could not be saved when storage is blocked', () => {
+    render(<RegionScreen data={sample} region="US" onRegion={() => false} />);
+    fireEvent.click(screen.getByRole('radio', { name: /West/ }));
+    expect(screen.getByText("West is set for this visit, but it couldn't be saved on this phone.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Or pick your state'), { target: { value: 'GA' } });
+    expect(screen.getByText("Georgia is in the South region. It's set for this visit, but it couldn't be saved on this phone.")).toBeTruthy();
+    expect(screen.queryByText(/Saved/)).toBeNull();
+  });
 });
