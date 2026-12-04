@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { sample } from './logic/test-data';
 import { App } from './app';
+import { notifyPricesUpdated } from './offline';
 
 // The canvas chart can't draw in the test browser.
 vi.mock('./screens/price-chart', () => ({ PriceChart: () => <div data-testid="chart" /> }));
@@ -14,7 +15,7 @@ afterEach(() => {
 });
 
 const DEC_4_2026 = new Date(2026, 11, 4);
-const answerText = () => screen.getByRole('status').textContent!;
+const answerText = () => screen.getByTestId('answer').textContent!;
 async function checkEggs() {
   await screen.findByRole('heading', { name: 'Is this a good price?' });
   fireEvent.change(screen.getByLabelText('Food'), { target: { value: 'eggs' } });
@@ -125,5 +126,47 @@ describe('App', () => {
     await checkEggs();
     expect(Object.keys(localStorage).sort()).toEqual(['spc.recent']);
     expect(Object.values(localStorage).join(' ')).not.toContain('5.49');
+  });
+
+  it('offers to try again after a failed load, and recovers', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('down', { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(sample), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App today={DEC_4_2026} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Is this a good price?' })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the pick-your-region nudge until a region is chosen', async () => {
+    ok();
+    render(<App today={DEC_4_2026} />);
+    await screen.findByText(/until you pick your region/);
+    fireEvent.click(screen.getByRole('button', { name: 'Pick your region' }));
+    fireEvent.click(await screen.findByRole('radio', { name: /South/ }));
+    location.hash = 'check';
+    fireEvent(window, new HashChangeEvent('hashchange'));
+    await screen.findByRole('heading', { name: 'Is this a good price?' });
+    expect(screen.queryByText(/until you pick your region/)).toBeNull();
+  });
+
+  it('swaps in a newer price file without clearing what was typed', async () => {
+    const newer = structuredClone(sample);
+    newer.foods.find((f) => f.id === 'eggs')!.areas.US!.prices[321] = 2.5;
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify(sample), { status: 200 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify(newer), { status: 200 })),
+    );
+    render(<App today={DEC_4_2026} />);
+    await checkEggs();
+    expect(screen.getByTestId('answer').textContent).toContain('($2.32/dozen)');
+    notifyPricesUpdated();
+    await screen.findByText(/\(\$2\.50\/dozen\)/);
+    expect((screen.getByLabelText('Shelf price') as HTMLInputElement).value).toBe('5.49');
   });
 });

@@ -26,7 +26,8 @@ export const STATE_NAMES: Record<string, string> = {
 interface Props {
   data: PricesFile;
   region: AreaId;
-  onRegion: (r: RegionId) => void;
+  /** Sets the region. Returns false if it couldn't be saved on this phone. */
+  onRegion: (r: RegionId) => boolean | void;
 }
 
 export function RegionScreen({ data, region, onRegion }: Props) {
@@ -49,9 +50,9 @@ export function RegionScreen({ data, region, onRegion }: Props) {
             role="radio"
             aria-checked={r === region}
             onClick={() => {
-              onRegion(r);
+              const ok = onRegion(r) !== false;
               setState('');
-              setSaved(`Saved: ${REGION_NAMES[r]}.`);
+              setSaved(ok ? `Saved: ${REGION_NAMES[r]}.` : `${REGION_NAMES[r]} is set for this visit, but it couldn't be saved on this phone.`);
             }}
           >
             <b>{REGION_NAMES[r]}</b>
@@ -69,8 +70,11 @@ export function RegionScreen({ data, region, onRegion }: Props) {
             setState(code);
             const r = data.states[code];
             if (!r) return;
-            onRegion(r);
-            setSaved(`${STATE_NAMES[code]} is in the ${REGION_NAMES[r]} region. Saved.`);
+            const ok = onRegion(r) !== false;
+            setSaved(
+              `${STATE_NAMES[code]} is in the ${REGION_NAMES[r]} region. ` +
+                (ok ? 'Saved.' : "It's set for this visit, but it couldn't be saved on this phone."),
+            );
           }}
         >
           <option value="">Choose a state</option>

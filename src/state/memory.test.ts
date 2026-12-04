@@ -57,4 +57,12 @@ describe('phone memory (region and recent foods only)', () => {
     expect(addRecent('eggs')).toEqual(['eggs']);
     expect(loadRecent()).toEqual([]);
   });
+
+  it('tells the caller whether the region was really saved', () => {
+    expect(saveRegion('S')).toBe(true);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    expect(saveRegion('W')).toBe(false);
+  });
 });

@@ -18,6 +18,8 @@ interface Props {
   description: string;
   /** Called with the hovered month ("2026-10-01") or null when the pointer leaves. */
   onHover: (time: string | null) => void;
+  /** Month to mark with the crosshair when reading the chart by keyboard ("2026-10-01"). */
+  cursor?: string | null;
 }
 
 function cssVar(el: Element, name: string): string {
@@ -33,7 +35,7 @@ function resolve(el: HTMLElement, color: string): string {
  * TradingView Lightweight Charts line chart, one line per area. Missing months are blank points,
  * which the library draws as a break. The TradingView attribution logo stays on (licence).
  */
-export function PriceChart({ lines, description, onHover }: Props) {
+export function PriceChart({ lines, description, onHover, cursor }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<'Line'>[]>([]);
@@ -45,7 +47,7 @@ export function PriceChart({ lines, description, onHover }: Props) {
     const el = box.current!;
     const c = createChart(el, {
       autoSize: true,
-      layout: { attributionLogo: true, background: { color: 'transparent' }, fontFamily: 'Archivo, system-ui, sans-serif', fontSize: 13 },
+      layout: { attributionLogo: true, background: { color: 'transparent' }, fontFamily: "'Archivo Variable', system-ui, sans-serif", fontSize: 13 },
       localization: { priceFormatter: (p: number) => money(p) },
       rightPriceScale: { borderVisible: false },
       timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
@@ -104,9 +106,26 @@ export function PriceChart({ lines, description, onHover }: Props) {
     c.timeScale().fitContent();
   }, [lines, themeTick]);
 
+  // Keyboard reading: move the crosshair to the chosen month on the main line.
+  useEffect(() => {
+    const c = chart.current;
+    const main = series.current.find((s) => s.options().lastValueVisible) ?? series.current[0];
+    if (!c || !main) return;
+    if (!cursor) {
+      c.clearCrosshairPosition();
+      return;
+    }
+    const point = lines.find((l) => l.main)?.data.find((p) => p.time === cursor);
+    if (point && 'value' in point) c.setCrosshairPosition(point.value, cursor as Time, main);
+  }, [cursor]);
+
   return (
     <div class="fig">
-      <div ref={box} class="fig-canvas" role="img" aria-label={description} />
+      <div ref={box} class="fig-canvas" />
+      {/* Text version of the chart for screen readers; the chart area itself holds the library's logo link. */}
+      <p class="sr" id="chart-desc" data-testid="chart-desc">
+        {description}
+      </p>
     </div>
   );
 }

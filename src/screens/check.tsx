@@ -9,6 +9,8 @@ import { Emphasize } from './emphasize';
 interface Props {
   data: PricesFile;
   region: AreaId;
+  /** False until the person has picked a region; shows a nudge to pick one. */
+  regionChosen?: boolean;
   today: Date;
   initialFood?: FoodId;
   /** Recent food ids, newest first; shown as quick picks. */
@@ -29,7 +31,7 @@ const KIND_STYLE = {
   above: { stripe: 'var(--above)', ink: '#9b1c15' },
 } as const;
 
-export function CheckScreen({ data, region, today, initialFood, recent = [], onFood, onChangeRegion, onSeeChart }: Props) {
+export function CheckScreen({ data, region, regionChosen = true, today, initialFood, recent = [], onFood, onChangeRegion, onSeeChart }: Props) {
   const [foodId, setFoodId] = useState<FoodId>(initialFood ?? data.foods[0]!.id);
   const food = data.foods.find((f) => f.id === foodId) ?? data.foods[0]!;
   const [price, setPrice] = useState('');
@@ -51,6 +53,14 @@ export function CheckScreen({ data, region, today, initialFood, recent = [], onF
         <button class="pill" type="button" onClick={onChangeRegion}>
           Region: {REGION_LABEL[region]} · Change
         </button>
+      )}
+      {!regionChosen && onChangeRegion && (
+        <p class="nudge">
+          Answers use the U.S. average until you pick your region.{' '}
+          <button type="button" class="link" onClick={onChangeRegion}>
+            Pick your region
+          </button>
+        </p>
       )}
       <div style={{ marginTop: '14px' }}>
         <label for="food">Food</label>
@@ -94,7 +104,8 @@ export function CheckScreen({ data, region, today, initialFood, recent = [], onF
           </div>
         </div>
       </form>
-      <div aria-live="polite">
+      {/* One live region, always on the page, so screen readers read each new answer once. */}
+      <div role="status" aria-live="polite">
         <AnswerCard food={food} region={region} today={today} price={price} amount={amount} unit={unit} onSeeChart={onSeeChart} />
       </div>
     </section>
@@ -126,7 +137,7 @@ function AnswerCard(props: {
   const style = KIND_STYLE[a.label];
   return (
     <>
-      <div class="tag" style={{ '--st': style.stripe }} role="status" data-kind={a.label}>
+      <div class="tag" style={{ '--st': style.stripe }} data-testid="answer" data-kind={a.label}>
         <div class="math">{per.math}</div>
         <div class="verdict" style={{ color: style.ink }}>
           {a.headline}

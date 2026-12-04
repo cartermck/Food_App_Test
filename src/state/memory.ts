@@ -17,11 +17,13 @@ function read(key: string): unknown {
   }
 }
 
-function write(key: string, value: unknown): void {
+/** Returns false if storage is blocked or full: the site still works, it just won't remember. */
+function write(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // Storage blocked or full: the site still works, it just won't remember.
+    return false;
   }
 }
 
@@ -30,8 +32,9 @@ export function loadRegion(): AreaId | null {
   return (AREA_IDS as readonly unknown[]).includes(v) ? (v as AreaId) : null;
 }
 
-export function saveRegion(region: AreaId): void {
-  write(REGION_KEY, region);
+/** Saves the region. Returns false if it couldn't be saved on this phone. */
+export function saveRegion(region: AreaId): boolean {
+  return write(REGION_KEY, region);
 }
 
 export function loadRecent(): FoodId[] {

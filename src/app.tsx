@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { loadPrices } from './data/load';
 import { DATA_FILE, IS_SAMPLE } from './data/source';
+import { onPricesUpdated } from './offline';
 import type { AreaId, FoodId, PricesFile } from './data/types';
 import { ChartScreen } from './screens/chart';
 import { CheckScreen } from './screens/check';
@@ -21,18 +22,33 @@ export function App({ today = new Date() }: { today?: Date }) {
   const [view, setView] = useState<View>(viewFromHash);
   // Until a region is picked, answers use the U.S. average.
   const [region, setRegionState] = useState<AreaId>(() => loadRegion() ?? 'US');
+  const [regionChosen, setRegionChosen] = useState(() => loadRegion() !== null);
+  const [attempt, setAttempt] = useState(0);
   const [recent, setRecent] = useState<FoodId[]>(loadRecent);
   const [chartFood, setChartFood] = useState<FoodId>(() => recent[0] ?? 'eggs');
 
+  /** Sets the region for this visit; returns false if it couldn't be saved on the phone. */
   const setRegion = (r: AreaId) => {
-    saveRegion(r);
     setRegionState(r);
+    setRegionChosen(true);
+    return saveRegion(r);
   };
 
   useEffect(() => {
+    setState({ kind: 'loading' });
     loadPrices(import.meta.env.BASE_URL + DATA_FILE)
       .then((data) => setState({ kind: 'ready', data }))
       .catch(() => setState({ kind: 'error' }));
+  }, [attempt]);
+
+  // A newer price file arrived in the background: swap the numbers in without clearing the screen.
+  useEffect(() => {
+    const refresh = () => {
+      loadPrices(import.meta.env.BASE_URL + DATA_FILE)
+        .then((data) => setState({ kind: 'ready', data }))
+        .catch(() => undefined);
+    };
+    return onPricesUpdated(refresh);
   }, []);
 
   useEffect(() => {
@@ -59,14 +75,18 @@ export function App({ today = new Date() }: { today?: Date }) {
         <main>
           {state.kind === 'loading' && <p class="status-msg">Loading prices…</p>}
           {state.kind === 'error' && (
-            <p class="status-msg err" role="alert">
-              Couldn't load the prices. Check your connection and try again.
-            </p>
+            <div class="status-msg" role="alert">
+              <p class="err">Couldn't load the prices. Check your connection and try again.</p>
+              <button type="button" class="pill" onClick={() => setAttempt((n) => n + 1)}>
+                Try again
+              </button>
+            </div>
           )}
           {state.kind === 'ready' && view === 'check' && (
             <CheckScreen
               data={state.data}
               region={region}
+              regionChosen={regionChosen}
               today={today}
               initialFood={recent[0]}
               recent={recent}

@@ -16,7 +16,7 @@ function setup(food: FoodId, region: AreaId = 'S') {
   return { ...utils, type };
 }
 
-const answer = () => screen.queryByRole('status');
+const answer = () => screen.queryByTestId('answer');
 
 describe('Check a price screen', () => {
   it('asks for a price and amount before anything is typed', () => {
@@ -137,5 +137,26 @@ describe('Check a price screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Milk, whole' }));
     expect(onFood).toHaveBeenCalledWith('milk');
     expect((screen.getByLabelText('Food') as HTMLSelectElement).value).toBe('milk');
+  });
+
+  it('nudges to pick a region until one is chosen', () => {
+    const onChangeRegion = vi.fn();
+    const { rerender } = render(
+      <CheckScreen data={sample} region="US" regionChosen={false} today={DEC_4_2026} initialFood="eggs" onChangeRegion={onChangeRegion} />,
+    );
+    expect(screen.getByText(/Answers use the U.S. average until you pick your region./)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick your region' }));
+    expect(onChangeRegion).toHaveBeenCalled();
+    rerender(<CheckScreen data={sample} region="S" regionChosen today={DEC_4_2026} initialFood="eggs" onChangeRegion={onChangeRegion} />);
+    expect(screen.queryByText(/until you pick your region/)).toBeNull();
+  });
+
+  it('announces the answer through one polite live region that is always on the page', () => {
+    const { type } = setup('eggs');
+    const live = screen.getByRole('status');
+    expect(live.getAttribute('aria-live')).toBe('polite');
+    type('5.49', '18');
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(live.textContent).toContain('$3.66 per dozen');
   });
 });
