@@ -1,6 +1,6 @@
 import type { AreaId, Unit } from '../data/types';
 import { compare, type Label } from './compare';
-import { money } from './format';
+import { cents, money } from './format';
 import { monthName } from './months';
 import type { Reference } from './reference';
 
@@ -17,6 +17,8 @@ export interface Answer {
   headline: string;
   /** "Your $2.99/lb is 12% below the South average ($3.40/lb) for October 2026. Past year: $3.10 to $3.62." */
   sentence: string;
+  /** Parts of `sentence` shown in bold, in order: the comparison ("12% below", "matches"), "U.S. average" when used, and the month. */
+  emphasis: string[];
   /** Fallback, region-behind and out-of-date notes, in that order. */
   notes: string[];
   finePrint: string;
@@ -25,12 +27,15 @@ export interface Answer {
 /** Builds the answer's sentences, word for word from spec section 5. */
 export function answerText(input: { unit: Unit; perUnit: number; ref: Reference; range: { low: number; high: number } | null }): Answer {
   const { unit, perUnit, ref, range } = input;
-  const { percent, label } = compare(perUnit, ref.price);
-  const diff = percent === 0 ? 'the same as' : `${Math.abs(percent)}% ${percent < 0 ? 'below' : 'above'}`;
-  let sentence = `Your ${money(perUnit)}/${unit} is ${diff} the ${REGION_NAMES[ref.area]} average (${money(ref.price)}/${unit}) for ${monthName(ref.month)}.`;
+  const { percent, label, direction } = compare(perUnit, ref.price);
+  // Spec section 5: never "0%" or "the same as".
+  const diff =
+    direction === 'equal' ? 'matches' : percent === 0 ? `less than 1% ${direction}` : `${Math.abs(percent)}% ${direction}`;
+  const verb = direction === 'equal' ? diff : `is ${diff}`;
+  let sentence = `Your ${money(perUnit)}/${unit} ${verb} the ${REGION_NAMES[ref.area]} average (${money(ref.price)}/${unit}) for ${monthName(ref.month)}.`;
   if (range) {
     sentence += ` Past year: ${money(range.low)} to ${money(range.high)}.`;
-    if (perUnit < range.low) sentence += ' Lower than any month in the past year.';
+    if (cents(perUnit) < cents(range.low)) sentence += ' Lower than any month in the past year.';
   }
 
   const notes: string[] = [];
@@ -41,5 +46,6 @@ export function answerText(input: { unit: Unit; perUnit: number; ref: Reference;
   }
   if (ref.stale) notes.push(`Newest government price is from ${monthName(ref.month)}; it may be out of date.`);
 
-  return { label, percent, headline: HEADLINES[label], sentence, notes, finePrint: FINE_PRINT };
+  const emphasis = [diff, ...(ref.area === 'US' ? ['U.S. average'] : []), monthName(ref.month)];
+  return { label, percent, headline: HEADLINES[label], sentence, emphasis, notes, finePrint: FINE_PRINT };
 }

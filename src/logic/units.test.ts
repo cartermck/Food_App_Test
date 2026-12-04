@@ -96,3 +96,12 @@ describe('toPerUnit', () => {
     expect(toPerUnit('5', '0.' + '0'.repeat(400) + '1', 'lb', 'lb')).toEqual({ ok: false });
   });
 });
+
+describe('money rounding matches what compare uses', () => {
+  it('shows $0.625 as $0.63 (halves up), not $0.62', async () => {
+    const { money } = await import('./format');
+    expect(money(0.625)).toBe('$0.63');
+    expect(money(1.005)).toBe('$1.01');
+    expect(money(3.66)).toBe('$3.66');
+  });
+});
