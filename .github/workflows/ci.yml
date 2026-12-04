@@ -13,7 +13,7 @@ jobs:
   ci:
     name: ci
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,3 +27,7 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Install the browser for screen tests
+        run: npx playwright install --with-deps chromium
+      - name: Screen tests (phone width, acceptance checks)
+        run: npm run test:e2e
