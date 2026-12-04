@@ -2,13 +2,15 @@ name: bls-reach-test
 
 # Task B1 (build-plan.md): a one-off check that GitHub's servers can download
 # BLS's average-price files. It downloads ap.series once, reports success or the
-# exact refusal, and saves nothing. If the bulk file is refused, it also tries the
+# status code of a refusal, and saves nothing. If the bulk file is refused, it also tries the
 # BLS API (no key) for one series. The answer decides how the data robot (B4) fetches.
 #
 # BLS's terms say it may block robots that carry no contact information, so every
 # request carries the contact email from the repo secret BLS_CONTACT_EMAIL.
 # The email is never printed: GitHub hides secret values in logs, and this job
-# doesn't echo it or turn on command tracing.
+# doesn't echo it or turn on command tracing. The repo is public, so the log never
+# shows BLS's reply body or headers either (a block page could repeat the email in
+# an encoded form GitHub can't hide). It logs only status code, content type and size.
 
 on:
   pull_request:
@@ -25,11 +27,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      BLS_CONTACT_EMAIL: ${{ secrets.BLS_CONTACT_EMAIL }}
       BULK_URL: https://download.bls.gov/pub/time.series/ap/ap.series
       API_URL: https://api.bls.gov/publicAPI/v1/timeseries/data/APU0000708111
     steps:
       - name: Check the contact email secret is set
+        env:
+          BLS_CONTACT_EMAIL: ${{ secrets.BLS_CONTACT_EMAIL }}
         run: |
           if [ -z "$BLS_CONTACT_EMAIL" ]; then
             echo "::error::The repo secret BLS_CONTACT_EMAIL is not set (or this run can't see it). carter adds it under Settings > Secrets and variables > Actions. Nothing was sent to BLS."
@@ -39,31 +42,31 @@ jobs:
 
       - name: Download ap.series from download.bls.gov
         id: bulk
+        env:
+          BLS_CONTACT_EMAIL: ${{ secrets.BLS_CONTACT_EMAIL }}
         run: |
           ua="food-price-tracker data robot (contact: $BLS_CONTACT_EMAIL)"
-          code=$(curl -sS -L --max-time 60 -A "$ua" -o ap.series -D headers.txt -w '%{http_code}' "$BULK_URL" || echo "curl-failed")
-          echo "HTTP status: $code"
-          echo "Response headers:"; sed 's/^/  /' headers.txt 2>/dev/null || true
-          if [ "$code" = "200" ] && head -1 ap.series | grep -q '^series_id'; then
-            lines=$(wc -l < ap.series)
-            bytes=$(wc -c < ap.series)
-            echo "RESULT: bulk download worked. $lines lines, $bytes bytes."
-            echo "Spot check, eggs U.S. series row:"; grep -m1 '^APU0000708111' ap.series || echo "  (not found)"
+          # -s without -S: curl's own error text is not printed either.
+          result=$(curl -s -L --max-time 60 -A "$ua" -o ap.series -w '%{http_code} %{content_type} %{size_download}' "$BULK_URL") || result="000 curl-error-$? 0"
+          echo "HTTP status, content type, bytes: $result"
+          if [ "${result%% *}" = "200" ] && head -1 ap.series | grep -q '^series_id'; then
+            echo "RESULT: bulk download worked. $(wc -l < ap.series) lines."
+            if grep -q '^APU0000708111' ap.series; then echo "Eggs U.S. series (APU0000708111) is listed."; else echo "Eggs U.S. series not found in the file."; fi
             echo "ok=true" >> "$GITHUB_OUTPUT"
           else
-            echo "RESULT: bulk download refused or not the expected file. First 20 lines of what came back:"
-            head -20 ap.series 2>/dev/null | sed 's/^/  /' || true
+            echo "RESULT: bulk download refused or not the expected file (reply not printed on purpose)."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Fallback, BLS API without a key (only if the bulk file failed)
         if: steps.bulk.outputs.ok != 'true'
+        env:
+          BLS_CONTACT_EMAIL: ${{ secrets.BLS_CONTACT_EMAIL }}
         run: |
           ua="food-price-tracker data robot (contact: $BLS_CONTACT_EMAIL)"
-          code=$(curl -sS -L --max-time 60 -A "$ua" -o api.json -w '%{http_code}' "$API_URL" || echo "curl-failed")
-          echo "HTTP status: $code"
-          echo "First 1000 characters of the reply:"; head -c 1000 api.json 2>/dev/null; echo
-          if [ "$code" = "200" ] && grep -q '"REQUEST_SUCCEEDED"' api.json; then
+          result=$(curl -s -L --max-time 60 -A "$ua" -o api.json -w '%{http_code} %{content_type} %{size_download}' "$API_URL") || result="000 curl-error-$? 0"
+          echo "HTTP status, content type, bytes: $result"
+          if [ "${result%% *}" = "200" ] && grep -q '"REQUEST_SUCCEEDED"' api.json; then
             echo "RESULT: the bulk file was refused, but the keyless BLS API works."
           else
             echo "::error::Both the bulk file and the keyless BLS API failed. Fallback is carter's Mac or a free BLS API key (carter decides)."
@@ -73,4 +76,4 @@ jobs:
 
       - name: Clean up
         if: always()
-        run: rm -f ap.series api.json headers.txt
+        run: rm -f ap.series api.json
