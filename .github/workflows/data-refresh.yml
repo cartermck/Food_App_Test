@@ -136,8 +136,8 @@ jobs:
           gz=$(gzip -9 -c public/data/prices.json | wc -c)
           case "$MODE" in
             no-change) change="No change: the numbers match the published file. Nothing to publish." ;;
-            changed) change="Changed: new or revised data. Published to main only on a scheduled or by-hand run of main." ;;
-            *) change="First load: no published file yet. Pushed to the branch data/first-load for a reviewed pull request (scheduled or by-hand runs of main only)." ;;
+            changed) change="Changed: new or revised data. A scheduled or by-hand run of main publishes it to main (see the publish step)." ;;
+            *) change="First load: no published file yet. A scheduled or by-hand run of main sends it to the branch data/first-load for a reviewed pull request, never straight to main." ;;
           esac
           {
             echo "## Data refresh: all 5 safety checks passed"
