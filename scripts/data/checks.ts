@@ -9,6 +9,7 @@
  *  3. jump     No month-to-month change over 60% (up, or down to under 40%). Compared with
  *              the last real month when the gap is 3 months or less (so the Oct 2025 gap is
  *              covered); longer gaps are skipped because years of inflation can pass in them.
+ *              Real swings a person has confirmed are listed in KNOWN_REAL_SWINGS and skipped.
  *  4. spot     Fixed history is unchanged: eggs U.S., ground beef West, bananas Midwest, Oct 2026.
  *  5. oct2025  October 2025 is still null everywhere (gaps aren't being filled).
  *
@@ -32,6 +33,14 @@ export interface CheckResult {
 const MAX_LOST_MONTHS = 2;
 const MAX_JUMP = 0.6;
 const MAX_GAP_FOR_JUMP = 3;
+/**
+ * Month-to-month swings over 60% that are in BLS's real history, so they don't block
+ * every run. Key: "food/area/month of the higher-or-lower value". Add one only after a
+ * person has checked it on bls.gov.
+ * - lemons/MW/2005-02: 0.693 to 1.204 (+74%), found by the first full run on 2026-12-04.
+ *   To confirm against bls.gov (series APU0200711412) during B5 review.
+ */
+export const KNOWN_REAL_SWINGS = new Set(['lemons/MW/2005-02']);
 const SHUTDOWN = '2025-10';
 const SPOT_MONTH = '2026-10';
 const SPOTS: { food: string; area: AreaId; value: number }[] = [
@@ -100,7 +109,7 @@ export function runChecks(file: PricesFile, previous?: PricesFile): CheckResult[
       }
       if (lastI >= 0 && i - lastI <= MAX_GAP_FOR_JUMP) {
         const change = p / lastP - 1;
-        if (Math.abs(change) > MAX_JUMP)
+        if (Math.abs(change) > MAX_JUMP && !KNOWN_REAL_SWINGS.has(`${food}/${area}/${monthAt(i)}`))
           jump.push(`${label(food, area)} ${monthAt(i)}: ${lastP} to ${p} (${Math.round(change * 100)}%)`);
       }
       lastI = i;

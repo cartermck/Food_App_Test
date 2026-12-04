@@ -125,6 +125,22 @@ describe('check 3: no month-to-month jump over 60%', () => {
   });
 });
 
+describe('check 3: known real swings', () => {
+  it('skips a listed real swing (lemons Midwest, February 2005) but still catches others', () => {
+    const f = goodFile();
+    const p = series(f, 'lemons', 'MW').prices;
+    const i = monthIndex('2005-02');
+    p[i - 1] = 0.693;
+    p[i] = 1.204;
+    for (let j = i + 1; j < p.length; j++) p[j] = 1.204;
+    p[monthIndex('2025-10')] = null;
+    expect(failed(f)).toEqual([]);
+    const q = series(f, 'lemons', 'W').prices;
+    q[i] = q[i - 1]! * 1.74;
+    expect(failed(f)).toEqual(['jump']);
+  });
+});
+
 describe('check 4: fixed October 2026 spot values', () => {
   it.each(Object.entries(SPOTS))('fails when %s changes', (key) => {
     const [food, area] = key.split('/') as [string, AreaId];
