@@ -1,0 +1,268 @@
+name: data-refresh
+
+# Task B4 (build-plan.md): the monthly data robot.
+# Downloads BLS's average-price files, builds public/data/prices.json (B2),
+# runs the 5 safety checks (B3). If anything fails, it publishes nothing and
+# opens (or updates) a GitHub Issue, which emails the repo owner.
+#
+# Publishing (carter approved automatic data-only publishing, 2026-12-04):
+# when all checks pass and numbers changed, a scheduled or by-hand run on main
+# commits ONLY public/data/prices.json and pushes it to main with a deploy key
+# (secret DATA_DEPLOY_KEY, kept in the main-only `data-publish` environment)
+# that is on the `protect main` ruleset's bypass list.
+# It refuses if any other file changed. Changes to the robot itself still go
+# through a pull request. Very first load (no published file yet): it pushes to
+# the branch data/first-load instead, so a person reviews it in a pull request (B5).
+#
+# It rebuilds the whole history from 2000 every run, so BLS revisions to the
+# last 24 months (or any month) are always picked up.
+#
+# Security: every add-on Action is pinned to an exact commit. The contact email
+# (secret BLS_CONTACT_EMAIL) is given only to the download step, and the log never
+# prints BLS's reply body or headers (public repo). No npm packages are installed:
+# the scripts run on Node's built-in TypeScript support.
+
+on:
+  schedule:
+    # Daily at 14:17 UTC on the 8th to the 20th (BLS posts around the 10th to 15th).
+    - cron: '17 14 8-20 * *'
+  workflow_dispatch:
+  pull_request:
+    # Dry run on pull requests that change the robot: no Issue, nothing published.
+    paths:
+      - .github/workflows/data-refresh.yml
+      - scripts/data/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: data-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      report: ${{ steps.checks.outputs.report }}
+      mode: ${{ steps.diff.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Download BLS files
+        env:
+          BLS_CONTACT_EMAIL: ${{ secrets.BLS_CONTACT_EMAIL }}
+        run: |
+          if [ -z "$BLS_CONTACT_EMAIL" ]; then
+            echo "::error::The repo secret BLS_CONTACT_EMAIL is not set (or this run can't see it). Nothing was sent to BLS."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/bls"
+          ua="food-price-tracker data robot (contact: $BLS_CONTACT_EMAIL)"
+          for f in ap.series ap.data.3.Food; do
+            result=$(curl -s -L --max-time 120 -A "$ua" -o "$RUNNER_TEMP/bls/$f" \
+              -w '%{http_code} %{content_type} %{size_download}' \
+              "https://download.bls.gov/pub/time.series/ap/$f") || result="000 curl-error-$? 0"
+            echo "$f: HTTP status, content type, bytes: $result"
+            if [ "${result%% *}" != "200" ] || ! head -1 "$RUNNER_TEMP/bls/$f" | grep -q '^series_id'; then
+              echo "::error::Download of $f was refused or isn't a BLS file (reply not printed on purpose)."
+              exit 1
+            fi
+          done
+
+      - name: Build prices.json
+        run: |
+          mkdir -p public/data
+          if [ -f public/data/prices.json ]; then cp public/data/prices.json "$RUNNER_TEMP/previous.json"; fi
+          node scripts/data/build.ts --series "$RUNNER_TEMP/bls/ap.series" \
+            --data "$RUNNER_TEMP/bls/ap.data.3.Food" --out public/data/prices.json
+
+      - name: Safety checks
+        id: checks
+        run: |
+          prev=()
+          if [ -f "$RUNNER_TEMP/previous.json" ]; then prev=(--previous "$RUNNER_TEMP/previous.json"); fi
+          set +e
+          node scripts/data/checks.ts public/data/prices.json "${prev[@]}" > "$RUNNER_TEMP/report.txt"
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/report.txt"
+          {
+            echo 'report<<END_OF_REPORT'
+            cat "$RUNNER_TEMP/report.txt"
+            echo 'END_OF_REPORT'
+          } >> "$GITHUB_OUTPUT"
+          exit $status
+
+      - name: Only the data file may change
+        run: |
+          changed=$(git status --porcelain --untracked-files=all | grep -v ' public/data/prices.json$' || true)
+          if [ -n "$changed" ]; then
+            echo "::error::Files other than public/data/prices.json changed. Refusing to go on:"
+            echo "$changed"
+            exit 1
+          fi
+
+      - name: Did the numbers change?
+        id: diff
+        run: |
+          if [ ! -f "$RUNNER_TEMP/previous.json" ]; then
+            echo "mode=first-load" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet -- public/data/prices.json; then
+            echo "mode=no-change" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=changed" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Summary
+        env:
+          MODE: ${{ steps.diff.outputs.mode }}
+        run: |
+          node -e '
+            const f = JSON.parse(require("fs").readFileSync("public/data/prices.json", "utf8"));
+            const lines = ["| Food | Areas | Latest month (U.S.) | Latest U.S. price |", "|---|---|---|---|"];
+            for (const food of f.foods) {
+              const us = food.areas.US;
+              lines.push(`| ${food.name} | ${Object.keys(food.areas).join(", ")} | ${us ? us.latest : "-"} | ${us ? "$" + us.prices.at(-1) + " per " + food.unit : "-"} |`);
+            }
+            console.log(lines.join("\n"));
+          ' > "$RUNNER_TEMP/table.md"
+          gz=$(gzip -9 -c public/data/prices.json | wc -c)
+          case "$MODE" in
+            no-change) change="No change: the numbers match the published file. Nothing to publish." ;;
+            changed) change="Changed: new or revised data. A scheduled or by-hand run of main publishes it to main (see the publish step)." ;;
+            *) change="First load: no published file yet. A scheduled or by-hand run of main sends it to the branch data/first-load for a reviewed pull request, never straight to main." ;;
+          esac
+          {
+            echo "## Data refresh: all 5 safety checks passed"
+            echo
+            echo "$change"
+            echo
+            echo "File size: $(wc -c < public/data/prices.json) bytes, $gz bytes compressed (target under 100 KB)."
+            echo
+            if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then echo "**Dry run on a pull request: nothing was published.**"; echo; fi
+            cat "$RUNNER_TEMP/table.md"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Hand the new file to the publish job
+        if: >-
+          steps.diff.outputs.mode != 'no-change' &&
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prices
+          path: public/data/prices.json
+          retention-days: 3
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    needs: refresh
+    if: >-
+      needs.refresh.outputs.mode != 'no-change' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The deploy key lives only in this environment, which only the main branch can
+    # use. Pull request runs (even from this repo's own branches) can never read it.
+    environment: data-publish
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prices
+          path: public/data
+
+      - name: Commit and push only the data file
+        env:
+          DATA_DEPLOY_KEY: ${{ secrets.DATA_DEPLOY_KEY }}
+          MODE: ${{ needs.refresh.outputs.mode }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$DATA_DEPLOY_KEY" ]; then
+            echo "::error::The secret DATA_DEPLOY_KEY is not set in the data-publish environment, so the robot can't publish. Nothing was pushed."
+            exit 1
+          fi
+          git add -A
+          staged=$(git diff --cached --name-only)
+          if [ "$staged" != "public/data/prices.json" ]; then
+            echo "::error::Refusing to publish: the commit would contain something other than public/data/prices.json."
+            exit 1
+          fi
+          latest=$(node -e 'const f=JSON.parse(require("fs").readFileSync("public/data/prices.json","utf8"));console.log(f.foods.find(x=>x.id==="eggs").areas.US.latest)')
+          git -c user.name="food-price-tracker data robot" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Data refresh: BLS prices through $latest"
+          # GitHub's published SSH host key, so the push can't be redirected.
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$RUNNER_TEMP/known_hosts"
+          install -m 600 /dev/null "$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$DATA_DEPLOY_KEY" > "$RUNNER_TEMP/deploy_key"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+          if [ "$MODE" = "first-load" ]; then
+            git push -q --force "git@github.com:$REPO.git" HEAD:refs/heads/data/first-load
+            echo "First load pushed to branch data/first-load. Open a pull request from it for review (B5)."
+          else
+            git push -q "git@github.com:$REPO.git" HEAD:refs/heads/main
+            echo "Published: data refresh through $latest."
+          fi
+
+      - name: Remove the deploy key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/deploy_key"
+
+  report-failure:
+    name: report-failure
+    needs: [refresh, publish]
+    # Not on pull requests: a dry run that fails just shows red on the PR.
+    if: failure() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the "data refresh blocked" Issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REPORT: ${{ needs.refresh.outputs.report }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Data refresh blocked: nothing was published"
+          {
+            echo "The monthly data robot stopped and **published nothing**. The site keeps showing the last good data."
+            echo
+            if [ -n "$REPORT" ]; then
+              echo "Safety check results:"
+              echo
+              echo '```'
+              echo "$REPORT"
+              echo '```'
+            else
+              echo "It failed before the safety checks ran (download or build). See the run log."
+            fi
+            echo
+            echo "Run: $RUN_URL"
+            echo
+            echo "A person should look at this. The robot will try again on its next daily run."
+          } > body.md
+          existing=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --title "$title" --body-file body.md
+          fi
