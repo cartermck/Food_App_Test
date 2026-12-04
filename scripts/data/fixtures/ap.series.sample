@@ -1,0 +1,9 @@
+series_id                     	area_code	item_code	series_title	footnote_codes	begin_year	begin_period	end_year	end_period
+APU0000708111                 	0000	708111	Eggs, grade A, large, per doz. in U.S. city average, average price, not seasonally adjusted		1980	M01	2026	M10
+APU0300708111                 	0300	708111	Eggs, grade A, large, per doz. in South urban, average price, not seasonally adjusted		1980	M01	2026	M10
+APU0400703112                 	0400	703112	Ground beef, 100% beef, per lb. in West urban, average price, not seasonally adjusted		1980	M01	2026	M10
+APU0200711211                 	0200	711211	Bananas, per lb. in Midwest urban, average price, not seasonally adjusted		1980	M01	2026	M10
+APU0100702111                 	0100	702111	Bread, white, pan, per lb. in Northeast urban, average price, not seasonally adjusted		1980	M01	2026	M04
+APU0000FF1101                 	0000	FF1101	Chicken breast, boneless, per lb. in U.S. city average, average price, not seasonally adjusted		2006	M01	2026	M10
+APU0100717311                 	0100	717311	Coffee, 100%, ground roast, all sizes, per lb. in Northeast urban, average price, not seasonally adjusted		1980	M01	2025	M09
+APU0000701111                 	0000	701111	Flour, white, all purpose, per lb. in U.S. city average, average price, not seasonally adjusted		1980	M01	2026	M10
