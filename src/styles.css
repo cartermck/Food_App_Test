@@ -80,3 +80,12 @@ nav.tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2
 
 .status-msg{margin-top:24px;font-size:17px}
 .credit{margin-top:32px;font-size:13px;color:var(--mute)}
+/* Chart: plain colours the canvas can read (no light-dark()), per theme. */
+:root{--chart-ink:#10231a;--chart-mute:#4d5f55;--chart-line:#d5ddd8;--chart-ne:#7a4fd6;--chart-mw:#c0620f;--chart-s:#17693a;--chart-w:#1f74c4}
+@media (prefers-color-scheme:dark){:root{--chart-ink:#e8f0eb;--chart-mute:#a9bbb0;--chart-line:#2c3b33;--chart-ne:#b79cff;--chart-mw:#f0a35e;--chart-s:#5fd08c;--chart-w:#7db8f0}}
+.fig-canvas{position:absolute;inset:0}
+.stats-note{grid-column:1/-1;margin:0}
+.chart-credit{font-size:13px;color:var(--mute);margin:4px 0 0}
+.chart-credit a{color:var(--accent);display:inline-block;padding:12px 0}
+.gaps{font-size:14px;color:var(--mute);margin:4px 0 0}
+.chart-credit a{min-height:44px;padding:13px 0}
