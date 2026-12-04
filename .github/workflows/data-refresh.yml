@@ -148,7 +148,7 @@ jobs:
             echo
             if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then echo "**Dry run on a pull request: nothing was published.**"; echo; fi
             cat "$RUNNER_TEMP/table.md"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Publish the data file
         if: >-
