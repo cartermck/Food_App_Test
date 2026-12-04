@@ -19,7 +19,8 @@ export default defineConfig({
   // iPhone emulation defaults to WebKit; run it in Chromium at phone size.
   projects: [{ name: 'phone-390', use: { browserName: 'chromium' } }],
   webServer: {
-    command: 'npm run build && npx vite preview --port 4173 --strictPort',
+    // The screen tests use the sample file, whose numbers never change.
+    command: 'VITE_DATA_FILE=data/prices.sample.json npm run build && npx vite preview --port 4173 --strictPort',
     url: 'http://localhost:4173',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
