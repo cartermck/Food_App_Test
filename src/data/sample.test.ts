@@ -74,31 +74,54 @@ describe('prices.sample.json states (BLS census regions)', () => {
 });
 
 describe('prices.sample.json foods', () => {
-  it('holds eggs and ground beef only, with names from stack.md section 5', () => {
+  it('holds the 15 MVP foods in order, with names from stack.md section 5', () => {
     expect(sample.foods.map(({ areas: _a, ...rest }) => rest)).toEqual([
-      {
-        id: 'eggs', name: 'Eggs, grade A large', blsName: 'Eggs, grade A, large, per doz.',
-        item: '708111', unit: 'dozen',
-      },
-      {
-        id: 'ground-beef', name: 'Ground beef, 100% beef',
-        blsName: 'Ground beef, 100% beef, per lb.', item: '703112', unit: 'lb',
-      },
+      { id: 'ground-beef', name: 'Ground beef, 100% beef', blsName: 'Ground beef, 100% beef, per lb.', item: '703112', unit: 'lb' },
+      { id: 'chicken-whole', name: 'Chicken, whole', blsName: 'Chicken, fresh, whole, per lb.', item: '706111', unit: 'lb' },
+      { id: 'chicken-breast', name: 'Chicken breast, boneless', blsName: 'Chicken breast, boneless, per lb.', item: 'FF1101', unit: 'lb' },
+      { id: 'bacon', name: 'Bacon', blsName: 'Bacon, sliced, per lb.', item: '704111', unit: 'lb' },
+      { id: 'pork-chops', name: 'Pork chops, boneless', blsName: 'Chops, boneless, per lb.', item: '704212', unit: 'lb' },
+      { id: 'chuck-roast', name: 'Chuck roast', blsName: 'Chuck roast, USDA Choice, boneless, per lb.', item: '703213', unit: 'lb' },
+      { id: 'bananas', name: 'Bananas', blsName: 'Bananas, per lb.', item: '711211', unit: 'lb' },
+      { id: 'potatoes', name: 'Potatoes, white', blsName: 'Potatoes, white, per lb.', item: '712112', unit: 'lb' },
+      { id: 'lemons', name: 'Lemons', blsName: 'Lemons, per lb.', item: '711412', unit: 'lb' },
+      { id: 'bread', name: 'Bread, white', blsName: 'Bread, white, pan, per lb.', item: '702111', unit: 'lb' },
+      { id: 'eggs', name: 'Eggs, grade A large', blsName: 'Eggs, grade A, large, per doz.', item: '708111', unit: 'dozen' },
+      { id: 'milk', name: 'Milk, whole', blsName: 'Milk, fresh, whole, fortified, per gal.', item: '709112', unit: 'gallon' },
+      { id: 'rice', name: 'Rice, white', blsName: 'Rice, white, long grain, uncooked, per lb.', item: '701312', unit: 'lb' },
+      { id: 'coffee', name: 'Coffee, ground', blsName: 'Coffee, 100%, ground roast, all sizes, per lb.', item: '717311', unit: 'lb' },
+      { id: 'cheddar', name: 'Cheddar cheese', blsName: 'Cheddar cheese, natural, per lb.', item: '710212', unit: 'lb' },
     ]);
   });
 
-  it('lists eggs for U.S. and South only, ground beef for all 5 areas', () => {
+  it('lists only the areas BLS publishes for each food (stack.md section 5)', () => {
     const areasOf = (id: string) => Object.keys(sample.foods.find((f) => f.id === id)!.areas);
+    const all = ['US', 'NE', 'MW', 'S', 'W'];
+    for (const id of ['ground-beef', 'chicken-whole', 'chicken-breast', 'bacon', 'pork-chops', 'chuck-roast', 'bananas', 'potatoes', 'lemons', 'bread']) {
+      expect(areasOf(id), id).toEqual(all);
+    }
     expect(areasOf('eggs')).toEqual(['US', 'S']);
-    expect(areasOf('ground-beef')).toEqual(['US', 'NE', 'MW', 'S', 'W']);
+    expect(areasOf('milk')).toEqual(['US', 'S', 'W']);
+    expect(areasOf('rice')).toEqual(['US', 'S']);
+    expect(areasOf('coffee')).toEqual(['US']);
+    expect(areasOf('cheddar')).toEqual(['US', 'S', 'W']);
   });
 
   it('ends every price list at its latest month, starting from January 2000', () => {
+    const early: Record<string, string> = { 'bread NE': '2026-04', 'bread MW': '2026-05', 'potatoes W': '2026-09' };
     for (const food of sample.foods) {
       for (const [area, series] of Object.entries(food.areas)) {
-        expect(series.latest, `${food.id} ${area}`).toBe('2026-10');
+        expect(series.latest, `${food.id} ${area}`).toBe(early[`${food.id} ${area}`] ?? '2026-10');
         expect(series.prices, `${food.id} ${area}`).toHaveLength(monthIndex(series.latest) + 1);
+        expect(series.prices.at(-1), `${food.id} ${area}`).not.toBeNull();
       }
+    }
+  });
+
+  it('has no chicken breast price before 2006', () => {
+    for (const series of Object.values(sample.foods.find((f) => f.id === 'chicken-breast')!.areas)) {
+      expect(series.prices.slice(0, monthIndex('2006-01')).every((p) => p === null)).toBe(true);
+      expect(series.prices[monthIndex('2006-01')]).not.toBeNull();
     }
   });
 
@@ -110,6 +133,10 @@ describe('prices.sample.json foods', () => {
     expect(priceAt('ground-beef', 'MW', '2026-10')).toBe(6.69);
     expect(priceAt('ground-beef', 'S', '2026-10')).toBe(6.32);
     expect(priceAt('ground-beef', 'W', '2026-10')).toBe(7.29);
+    expect(priceAt('bananas', 'MW', '2026-10')).toBe(0.621);
+    expect(priceAt('potatoes', 'W', '2026-09')).toBe(1.01);
+    expect(priceAt('coffee', 'US', '2026-10')).toBe(9.25);
+    expect(priceAt('milk', 'W', '2026-10')).toBe(4.55);
   });
 
   it('marks October 2025 (government shutdown) as null everywhere', () => {
