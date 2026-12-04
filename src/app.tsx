@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { loadPrices } from './data/load';
 import { DATA_FILE, IS_SAMPLE } from './data/source';
+import { onPricesUpdated } from './offline';
 import type { AreaId, FoodId, PricesFile } from './data/types';
 import { ChartScreen } from './screens/chart';
 import { CheckScreen } from './screens/check';
@@ -47,8 +48,7 @@ export function App({ today = new Date() }: { today?: Date }) {
         .then((data) => setState({ kind: 'ready', data }))
         .catch(() => undefined);
     };
-    addEventListener('prices-updated', refresh);
-    return () => removeEventListener('prices-updated', refresh);
+    return onPricesUpdated(refresh);
   }, []);
 
   useEffect(() => {

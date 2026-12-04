@@ -48,11 +48,13 @@ self.addEventListener('fetch', (event) => {
 async function priceFile(event, req) {
   const cache = await caches.open(CACHE);
   const cached = await cache.match(req, { ignoreSearch: true, ignoreVary: true });
+  // Copy the phone's version before handing it to the page: once the page reads it, it can't be read again.
+  const cachedCopy = cached ? cached.clone() : null;
   const fresh = (async () => {
     try {
       const res = await fetch(req, { cache: 'no-cache' });
       if (!res.ok) return null;
-      const before = cached ? await cached.clone().text() : null;
+      const before = cachedCopy ? await cachedCopy.text() : null;
       const after = await res.clone().text();
       await cache.put(req, res.clone());
       if (before !== null && before !== after) {

@@ -6,4 +6,4 @@ import '@fontsource-variable/archivo/wdth.css';
 import './styles.css';
 
 render(<App />, document.getElementById('app')!);
-registerOffline(() => window.dispatchEvent(new Event('prices-updated')));
+registerOffline();

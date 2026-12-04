@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { sample } from './logic/test-data';
 import { App } from './app';
+import { notifyPricesUpdated } from './offline';
 
 // The canvas chart can't draw in the test browser.
 vi.mock('./screens/price-chart', () => ({ PriceChart: () => <div data-testid="chart" /> }));
@@ -164,7 +165,7 @@ describe('App', () => {
     render(<App today={DEC_4_2026} />);
     await checkEggs();
     expect(screen.getByTestId('answer').textContent).toContain('($2.32/dozen)');
-    window.dispatchEvent(new Event('prices-updated'));
+    notifyPricesUpdated();
     await screen.findByText(/\(\$2\.50\/dozen\)/);
     expect((screen.getByLabelText('Shelf price') as HTMLInputElement).value).toBe('5.49');
   });
