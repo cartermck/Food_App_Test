@@ -164,6 +164,7 @@ export function ChartScreen({ data, region, today, food: foodId, onFood }: Props
         role="group"
         tabIndex={0}
         aria-label="Price chart. Use the left and right arrow keys to read months."
+        aria-describedby="chart-desc"
         onKeyDown={onKey}
       >
         <PriceChart lines={lines} description={description} onHover={setHover} cursor={hover} />

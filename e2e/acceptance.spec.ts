@@ -89,13 +89,13 @@ test('AC7: the eggs 5Y chart has a break at October 2025', async ({ page }) => {
   await page.getByLabel('Food', { exact: true }).selectOption({ label: 'Eggs, grade A large' });
   await expect(page.getByRole('button', { name: '5Y' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('gaps')).toHaveText('Break in the line: October 2025 was not published.');
-  await expect(page.locator('.fig-canvas')).toHaveAttribute('aria-label', /November 2021 to October 2026/);
+  await expect(page.getByTestId('chart-desc')).toHaveText(/November 2021 to October 2026/);
 });
 
 test('AC8: each range button changes the dates shown', async ({ page }) => {
   await page.goto('/#chart');
   await page.getByLabel('Food', { exact: true }).selectOption({ label: 'Eggs, grade A large' });
-  const chart = page.locator('.fig-canvas');
+  const chart = page.getByTestId('chart-desc');
   const cases = [
     ['1Y', 'November 2025'],
     ['5Y', 'November 2021'],
@@ -104,7 +104,7 @@ test('AC8: each range button changes the dates shown', async ({ page }) => {
   ];
   for (const [range, from] of cases) {
     await page.getByRole('button', { name: range!, exact: true }).click();
-    await expect(chart).toHaveAttribute('aria-label', new RegExp(`${from} to October 2026`));
+    await expect(chart).toHaveText(new RegExp(`${from} to October 2026`));
   }
 });
 

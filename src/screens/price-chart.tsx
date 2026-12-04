@@ -121,7 +121,11 @@ export function PriceChart({ lines, description, onHover, cursor }: Props) {
 
   return (
     <div class="fig">
-      <div ref={box} class="fig-canvas" role="img" aria-label={description} />
+      <div ref={box} class="fig-canvas" />
+      {/* Text version of the chart for screen readers; the chart area itself holds the library's logo link. */}
+      <p class="sr" id="chart-desc" data-testid="chart-desc">
+        {description}
+      </p>
     </div>
   );
 }
