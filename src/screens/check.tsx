@@ -11,6 +11,8 @@ interface Props {
   region: AreaId;
   today: Date;
   initialFood?: FoodId;
+  /** Recent food ids, newest first; shown as quick picks. */
+  recent?: FoodId[];
   /** Called when a food is picked (the app keeps "recent foods"). */
   onFood?: (id: FoodId) => void;
   /** Shown as "Region: South · Change"; omitted until the region screen exists. */
@@ -27,7 +29,7 @@ const KIND_STYLE = {
   above: { stripe: 'var(--above)', ink: '#9b1c15' },
 } as const;
 
-export function CheckScreen({ data, region, today, initialFood, onFood, onChangeRegion, onSeeChart }: Props) {
+export function CheckScreen({ data, region, today, initialFood, recent = [], onFood, onChangeRegion, onSeeChart }: Props) {
   const [foodId, setFoodId] = useState<FoodId>(initialFood ?? data.foods[0]!.id);
   const food = data.foods.find((f) => f.id === foodId) ?? data.foods[0]!;
   const [price, setPrice] = useState('');
@@ -60,6 +62,7 @@ export function CheckScreen({ data, region, today, initialFood, onFood, onChange
           ))}
         </select>
         <p class="official">Compared as: {food.blsName}</p>
+        <QuickPicks data={data} ids={recent.filter((r) => r !== food.id).slice(0, 3)} onPick={pickFood} />
       </div>
       <form noValidate onSubmit={(e) => e.preventDefault()}>
         <div class="row">
@@ -144,5 +147,19 @@ function AnswerCard(props: {
         </button>
       )}
     </>
+  );
+}
+
+function QuickPicks({ data, ids, onPick }: { data: PricesFile; ids: FoodId[]; onPick: (id: FoodId) => void }) {
+  const foods = ids.map((id) => data.foods.find((f) => f.id === id)).filter((f): f is Food => !!f);
+  if (!foods.length) return null;
+  return (
+    <div class="chips" role="group" aria-label="Recent foods">
+      {foods.map((f) => (
+        <button key={f.id} type="button" class="pill" onClick={() => onPick(f.id)}>
+          {f.name}
+        </button>
+      ))}
+    </div>
   );
 }
